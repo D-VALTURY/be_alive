@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16243a">
+<title>Пауза</title>
+<style>
+  /* Параметри адреси: ?app=Instagram&cycles=2&in=4&out=6&free=5 ; без app відкривається статистика */
+  :root { --p: 0; --ground: #101a2b; --text: #f6efe4; --soft: #b9c3d3; --sun: #ffc46b; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--ground); }
+  body {
+    color: var(--text); font-family: ui-rounded, system-ui, -apple-system, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent; touch-action: none;
+  }
+  .scene { position: fixed; inset: 0; height: 100dvh; display: grid; grid-template-rows: 56fr 44fr; transition: grid-template-rows .5s ease; }
+  .scene.asking { grid-template-rows: 22fr 78fr; }
+  .scene.stats { grid-template-rows: 12fr 88fr; }
+  .sky { position: relative; overflow: hidden; background: linear-gradient(#16243a, #34506f); }
+  .sky-dawn { position: absolute; inset: 0; opacity: var(--p); background: linear-gradient(#5b86a8, #f0a878 78%, #ffd9a0); }
+  .sun {
+    position: absolute; left: 50%; top: 100%; width: min(46vw, 24vh); aspect-ratio: 1; border-radius: 50%;
+    background: var(--sun); box-shadow: 0 0 90px 24px rgba(255, 196, 107, .45);
+    transform: translate(-50%, calc(-18% - 125% * var(--p))) scale(calc(.8 + .3 * var(--p)));
+  }
+  .ground {
+    min-height: 0; overflow-y: auto; touch-action: pan-y; position: relative; background: var(--ground); display: flex; flex-direction: column; align-items: center;
+    text-align: center; gap: 12px; padding: 28px 24px calc(20px + env(safe-area-inset-bottom));
+  }
+  h1 { font-size: clamp(26px, 7.5vw, 36px); font-weight: 600; line-height: 1.15; text-wrap: balance; }
+  .hint { font-size: 17px; line-height: 1.4; color: var(--soft); max-width: 32ch; }
+  .dots { display: flex; gap: 10px; margin-top: 4px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--sun); }
+  .dot.done { background: var(--sun); }
+  .actions { margin-top: auto; width: 100%; max-width: 360px; display: grid; gap: 10px; }
+  .reasons { width: 100%; max-width: 360px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  .reason { background: #22314a; color: var(--text); line-height: 1.2; min-height: 60px; }
+  .other-form { width: 100%; max-width: 360px; display: grid; gap: 10px; }
+  .other-form label { color: var(--soft); font-size: 15px; text-align: left; }
+  input {
+    font: inherit; font-size: 17px; width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 14px;
+    border: 2px solid #5a6d8c; background: #0b1320; color: var(--text); -webkit-user-select: text; user-select: text;
+  }
+  .stats-view { width: 100%; max-width: 420px; display: grid; gap: 18px; text-align: left; }
+  .periods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .period { background: #22314a; color: var(--soft); min-height: 44px; padding: 8px; font-size: 15px; }
+  .period[aria-pressed="true"] { background: var(--sun); color: #2a1c08; font-weight: 600; }
+  h2 { font-size: 17px; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-bottom: 12px; font-size: 16px; overflow-wrap: anywhere; }
+  .row-value { font-variant-numeric: tabular-nums; }
+  .row-track { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: #22314a; }
+  .row-fill { height: 100%; border-radius: 3px; background: var(--sun); }
+  button, .button {
+    font: inherit; font-size: 17px; min-height: 48px; padding: 12px 18px; border: 0; border-radius: 14px;
+    display: grid; place-items: center; cursor: pointer; text-decoration: none; touch-action: manipulation;
+  }
+  .button-main { background: var(--sun); color: #2a1c08; font-weight: 600; }
+  .button-quiet { background: transparent; color: var(--soft); }
+  :focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  @media (max-height: 520px) { .scene, .scene.asking, .scene.stats { grid-template-rows: 10fr 90fr; } .ground { padding-top: 14px; } }
+</style>
+</head>
+<body>
+<main class="scene" id="scene">
+  <div class="sky" aria-hidden="true"><div class="sky-dawn"></div><div class="sun"></div></div>
+  <section class="ground">
+    <h1 id="title" aria-live="polite"></h1>
+    <p class="hint" id="hint"></p>
+    <div class="dots" id="dots" aria-hidden="true"></div>
+    <div class="reasons" id="reasons" hidden></div>
+    <form class="other-form" id="other-form" hidden>
+      <label for="other-text">Напиши коротко, для чого саме</label>
+      <input id="other-text" maxlength="60" autocomplete="off" enterkeyhint="go" required>
+      <button class="button-main" type="submit">Відкрити</button>
+    </form>
+    <div class="stats-view" id="stats-view" hidden>
+      <div class="periods" id="periods"></div>
+      <section><h2>Застосунки</h2><div id="stats-apps"></div></section>
+      <section><h2>Для чого</h2><div id="stats-reasons"></div></section>
+    </div>
+    <div class="actions">
+      <button class="button-quiet" id="auto" type="button">Дихати без торкання</button>
+      <a class="button button-main" id="leave" hidden>Ні, вийти</a>
+      <button class="button-quiet" id="open" type="button" hidden></button>
+      <button class="button-quiet" id="show-stats" type="button" hidden>Статистика</button>
+    </div>
+  </section>
+</main>
+<script>
+  // ——— Налаштування: ці два списки можна вільно змінювати ———
+  const REASONS = ['Відповісти на повідомлення', 'Знайти щось конкретне', 'Робота чи навчання', 'Опублікувати щось', 'Просто нудно'];
+  // назва: [посилання для відкриття, ідентифікатор програми]
+  const APPS = {
+    'Instagram': ['instagram://', 'com.burbn.instagram'],
+    'YouTube': ['youtube://', 'com.google.ios.youtube'],
+    'TikTok': ['snssdk1233://', 'com.zhiliaoapp.musically'],
+    'Facebook': ['fb://', 'com.facebook.Facebook'],
+    'Threads': ['barcelona://', 'com.burbn.barcelona'],
+    'X': ['twitter://', 'com.atebits.Tweetie2'],
+    'Reddit': ['reddit://', 'com.reddit.Reddit'],
+    'Telegram': ['tg://', 'ph.telegra.Telegraph'],
+    'WhatsApp': ['whatsapp://', 'net.whatsapp.WhatsApp'],
+    'Snapchat': ['snapchat://', 'com.toyopagroup.picaboo'],
+    'Discord': ['discord://', 'com.hammerandchisel.discord'],
+    'Twitch': ['twitch://', 'tv.twitch'],
+    'Netflix': ['nflx://', 'com.netflix.Netflix'],
+    'Pinterest': ['pinterest://', 'pinterest']
+  };
+
+  const q = new URLSearchParams(location.search);
+  const num = (key, def, min, max) => {
+    const v = parseFloat(q.get(key));
+    return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
+  };
+  const rawApp = (q.get('app') || '').trim().slice(0, 80);
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const known = Object.keys(APPS).find(n => same(n, rawApp) || same(APPS[n][1], rawApp));
+  const app = known || rawApp;
+  const appUrl = q.get('url') || (known ? APPS[known][0] : '');
+  const free = num('free', 5, 1, 240);
+  const cycles = Math.round(num('cycles', 2, 1, 10));
+  const inhale = num('in', 4, 1, 15);
+  const exhale = num('out', 6, 1, 20);
+
+  const $ = id => document.getElementById(id);
+  const run = (name, text) => 'shortcuts://run-shortcut?name=' + encodeURIComponent(name) +
+    (text ? '&input=text&text=' + encodeURIComponent(text) : '');
+  const pad = n => String(n).padStart(2, '0');
+
+  // Журнал: { t: час, app, type: 'try' | 'open', why }
+  let log = [];
+  try { log = JSON.parse(localStorage.getItem('pause-log')) || []; } catch (e) {}
+  if (!Array.isArray(log)) log = [];
+  function record(type, why) {
+    log.push({ t: Date.now(), app, type, why });
+    log = log.slice(-5000);
+    try { localStorage.setItem('pause-log', JSON.stringify(log)); } catch (e) {}
+  }
+  const midnight = () => new Date().setHours(0, 0, 0, 0);
+  let phase = 'in', p = 0, done = 0, held = false, auto = false, last = 0;
+
+  for (let i = 0; i < cycles; i++) {
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    $('dots').append(dot);
+  }
+
+  function say(title, hint) {
+    if ($('title').textContent !== title) $('title').textContent = title;
+    if ($('hint').textContent !== hint) $('hint').textContent = hint;
+  }
+
+  const show = (...ids) => ['auto', 'leave', 'open', 'show-stats', 'reasons', 'other-form', 'stats-view', 'dots']
+    .forEach(id => $(id).hidden = !ids.includes(id));
+
+  function finish() {
+    phase = 'end';
+    const count = log.filter(e => e.type === 'try' && e.app === app && e.t >= midnight()).length;
+    say('Відкрити ' + app + '?', 'Спроб сьогодні: ' + count);
+    show('dots', 'leave', 'open');
+  }
+
+  function askWhy() {
+    $('scene').classList.add('asking');
+    say('Для чого саме?', appUrl ? app + ' відкриється одразу після відповіді.' : 'Після відповіді відкрий ' + app + ' ще раз вручну.');
+    show('reasons', 'leave');
+  }
+
+  let left = false;
+  function allow(why) {
+    record('open', why);
+    const d = new Date(Date.now() + free * 60000);
+    const until = '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + pad(d.getHours()) + pad(d.getMinutes());
+    left = true;
+    location.href = run('Дозвіл', JSON.stringify({ app: rawApp, until, url: appUrl }));
+  }
+
+  let days = 1;
+  function rows(box, items, empty) {
+    box.replaceChildren();
+    if (!items.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = empty; box.append(p); return; }
+    const max = Math.max(...items.map(i => i.size));
+    items.sort((a, b) => b.size - a.size).forEach(i => {
+      const row = document.createElement('div'); row.className = 'row';
+      const [name, value, track, fill] = ['span', 'span', 'div', 'div'].map(t => document.createElement(t));
+      name.textContent = i.name; value.textContent = i.value; value.className = 'row-value';
+      track.className = 'row-track'; fill.className = 'row-fill'; fill.style.width = 100 * i.size / max + '%';
+      track.append(fill); row.append(name, value, track); box.append(row);
+    });
+  }
+  function stats() {
+    phase = 'end';
+    $('scene').classList.remove('asking');
+    $('scene').classList.add('stats');
+    const from = days ? new Date(midnight()).setDate(new Date().getDate() - days + 1) : 0;
+    const list = log.filter(e => e.t >= from);
+    const opens = list.filter(e => e.type === 'open');
+    const tally = (arr, key) => arr.reduce((m, e) => m.set(e[key], (m.get(e[key]) || 0) + 1), new Map());
+    const tries = tally(list.filter(e => e.type === 'try'), 'app'), opened = tally(opens, 'app');
+    const total = [...tries.values()].reduce((a, b) => a + b, 0);
+    say('Статистика', 'Спроб: ' + total + '. Відкрито: ' + opens.length + '.');
+    rows($('stats-apps'), [...tries].map(([name, n]) => ({ name, size: n, value: 'відкрито ' + (opened.get(name) || 0) + ' з ' + n })), 'За цей період спроб не було.');
+    rows($('stats-reasons'), [...tally(opens, 'why')].map(([name, n]) => ({ name, size: n, value: n })), 'Тут з’являться твої відповіді.');
+    $('periods').replaceChildren(...[['Сьогодні', 1], ['7 днів', 7], ['Увесь час', 0]].map(([label, d]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'period'; b.textContent = label; b.setAttribute('aria-pressed', d === days);
+      b.onclick = () => { days = d; stats(); };
+      return b;
+    }));
+    show('stats-view');
+  }
+
+  REASONS.concat('Інше').forEach((why, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'reason'; b.textContent = why;
+    b.onclick = () => {
+      if (i < REASONS.length) return allow(why);
+      show('other-form', 'leave');
+      $('other-text').focus();
+    };
+    $('reasons').append(b);
+  });
+  $('other-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const text = $('other-text').value.trim().replace(/\s+/g, ' ');
+    if (text) allow('Інше: ' + text.toLowerCase());
+  });
+  $('open').addEventListener('click', askWhy);
+  $('open').textContent = 'Так, увійти';
+  $('leave').href = run('Вихід');
+  $('leave').addEventListener('click', () => { left = true; });
+  $('show-stats').addEventListener('click', stats);
+
+  function step(now) {
+    const dt = Math.min(.1, (now - last) / 1000 || 0);
+    last = now;
+    if (phase === 'in') {
+      if (held || auto) {
+        p = Math.min(1, p + dt / inhale);
+        say('Вдихай', auto ? 'Повільно, разом із сонцем.' : 'Не відпускай палець.');
+        if (p === 1) phase = 'out';
+      } else {
+        if (p > 0) say('Тримай палець', 'Торкнись знову й продовжуй вдих.');
+        p = Math.max(0, p - dt / exhale);
+        if (p === 0) say(done ? 'Ще один вдих' : 'Відкриваєш ' + app, 'Тримай палець на екрані та вдихай, доки сонце сходить.');
+      }
+    } else if (phase === 'out') {
+      if (held && !auto) {
+        say('Відпусти й видихай', 'Повільно, доки сонце сідає.');
+      } else {
+        p = Math.max(0, p - dt / exhale);
+        say('Видихай', 'Повільно, доки сонце сідає.');
+        if (p === 0) {
+          $('dots').children[done].classList.add('done');
+          done++;
+          held = false;
+          if (done >= cycles) finish(); else phase = 'in';
+        }
+      }
+    }
+    const eased = p * p * (3 - 2 * p);
+    document.documentElement.style.setProperty('--p', eased.toFixed(4));
+    if (phase !== 'end') requestAnimationFrame(step);
+  }
+
+  const isControl = e => e.target.closest('button, a, input, label');
+  addEventListener('pointerdown', e => { if (!isControl(e)) held = true; });
+  ['pointerup', 'pointercancel', 'blur'].forEach(t => addEventListener(t, () => held = false));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) held = false; else if (left) stats(); });
+  addEventListener('keydown', e => { if (e.code === 'Space' && !isControl(e)) { e.preventDefault(); held = true; } });
+  addEventListener('keyup', e => { if (e.code === 'Space') held = false; });
+  addEventListener('contextmenu', e => { if (!isControl(e)) e.preventDefault(); });
+  $('auto').addEventListener('click', () => { auto = true; $('auto').hidden = true; });
+  if (app) {
+    record('try');
+    show('auto', 'show-stats', 'dots');
+    requestAnimationFrame(step);
+  } else stats();
+</script>
+</body>
+</html>
