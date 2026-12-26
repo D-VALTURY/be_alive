@@ -34,7 +34,10 @@
   .dots { display: flex; gap: 10px; margin-top: 4px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--sun); }
   .dot.done { background: var(--sun); }
-  .actions { margin-top: auto; width: 100%; max-width: 360px; display: grid; gap: 10px; }
+  .actions { margin-top: auto; width: 100%; max-width: 360px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .button-wide { grid-column: 1 / -1; }
+  .button-quick { background: transparent; color: var(--sun); box-shadow: inset 0 0 0 2px var(--sun); font-weight: 600; }
+  .button-quick:disabled { color: var(--soft); box-shadow: inset 0 0 0 2px #3a4a66; font-weight: 400; cursor: default; }
   .reasons { width: 100%; max-width: 360px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
   .reason { background: #22314a; color: var(--text); line-height: 1.2; min-height: 60px; }
   .other-form { width: 100%; max-width: 360px; display: grid; gap: 10px; }
@@ -82,15 +85,17 @@
       <section><h2>Для чого</h2><div id="stats-reasons"></div></section>
     </div>
     <div class="actions">
-      <button class="button-quiet" id="auto" type="button">Дихати без торкання</button>
-      <a class="button button-main" id="leave" hidden>Ні, вийти</a>
-      <button class="button-quiet" id="open" type="button" hidden></button>
+      <button class="button-quick button-wide" id="quick" type="button" hidden></button>
+      <button class="button-quiet" id="auto" type="button">Без торкання</button>
+      <a class="button button-main button-wide" id="leave" hidden>Ні, вийти</a>
+      <button class="button-quiet button-wide" id="open" type="button" hidden></button>
       <button class="button-quiet" id="show-stats" type="button" hidden>Статистика</button>
     </div>
   </section>
 </main>
 <script>
-  // ——— Налаштування: ці два списки можна вільно змінювати ———
+  // ——— Налаштування: ці значення можна вільно змінювати ———
+  const QUICK_PER_DAY = 3; // термінових входів на добу, разом для всіх застосунків
   const REASONS = ['Відповісти на повідомлення', 'Знайти щось конкретне', 'Робота чи навчання', 'Опублікувати щось', 'Просто нудно'];
   // назва: [посилання для відкриття, ідентифікатор програми]
   const APPS = {
@@ -153,7 +158,7 @@
     if ($('hint').textContent !== hint) $('hint').textContent = hint;
   }
 
-  const show = (...ids) => ['auto', 'leave', 'open', 'show-stats', 'reasons', 'other-form', 'stats-view', 'dots']
+  const show = (...ids) => ['quick', 'auto', 'leave', 'open', 'show-stats', 'reasons', 'other-form', 'stats-view', 'dots']
     .forEach(id => $(id).hidden = !ids.includes(id));
 
   function finish() {
@@ -177,6 +182,21 @@
     left = true;
     location.href = run('Дозвіл', JSON.stringify({ app: rawApp, until, url: appUrl }));
   }
+
+  // Терміновий вхід: без дихання й запитання, лічильник оновлюється опівночі
+  const QUICK = 'Терміново';
+  const quickLeft = () => Math.max(0, QUICK_PER_DAY - log.filter(e => e.type === 'open' && e.why === QUICK && e.t >= midnight()).length);
+  function drawQuick() {
+    const n = quickLeft();
+    $('quick').disabled = !n;
+    $('quick').textContent = n ? 'Терміново, без дихання (' + n + ')' : 'Термінові входи на сьогодні вичерпано';
+  }
+  $('quick').addEventListener('click', () => {
+    if (left || !quickLeft()) return drawQuick();
+    phase = 'end';
+    allow(QUICK);
+    drawQuick();
+  });
 
   let days = 1;
   function rows(box, items, empty) {
@@ -276,7 +296,8 @@
   $('auto').addEventListener('click', () => { auto = true; $('auto').hidden = true; });
   if (app) {
     record('try');
-    show('auto', 'show-stats', 'dots');
+    drawQuick();
+    show('quick', 'auto', 'show-stats', 'dots');
     requestAnimationFrame(step);
   } else stats();
 </script>
